@@ -1,0 +1,30 @@
+import type { RosetteInput, RosetteResult, StressInput, StressResult } from '../lib/math'
+import { fmt } from '../lib/math'
+
+const Arrow = ({x1,y1,x2,y2,color='#14b8a6'}:{x1:number;y1:number;x2:number;y2:number;color?:string}) => <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth="2.5" markerEnd="url(#arrow)" />
+const Defs=()=> <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor"/></marker></defs>
+
+export function StressElement({input,result,rotated=false,p=2}:{input:StressInput;result:StressResult;rotated?:boolean;p:number}) {
+  const sx=rotated?result.sn:input.sx, sy=rotated?result.avg-(result.sn-result.avg):input.sy, t=rotated?result.tnt:input.txy, angle=rotated?input.theta:0
+  const tr=`rotate(${-angle} 120 110)`
+  const normal = (value:number, side:'l'|'r'|'t'|'b') => { const out=value>=0?1:-1; const map={l:[65,110,65-26*out,110],r:[175,110,175+26*out,110],t:[120,55,120,55-26*out],b:[120,165,120,165+26*out]} as Record<string,number[]>; const v=map[side];return <Arrow x1={v[0]} y1={v[1]} x2={v[2]} y2={v[3]} color={value>=0?'#0ea5a4':'#f97316'}/> }
+  const shears=t>=0?[[65,75,65,50],[155,55,180,55],[175,145,175,170],[85,165,60,165]]:[[65,75,65,100],[155,55,130,55],[175,145,175,120],[85,165,110,165]]
+  return <div className="diagram-card"><div className="diagram-title">{rotated?"Transformed x′–y′ element":"Original x–y element"}</div><svg viewBox="0 0 240 215" role="img" aria-label="Stress element diagram"><Defs/><g transform={tr}><rect x="65" y="55" width="110" height="110" rx="2" className="element"/>{normal(sx,'l')}{normal(sx,'r')}{normal(sy,'t')}{normal(sy,'b')}{shears.map((a,i)=><Arrow key={i} x1={a[0]} y1={a[1]} x2={a[2]} y2={a[3]} color="#6366f1"/>)}</g><line x1="25" y1="190" x2="53" y2="190" className="axis" markerEnd="url(#arrow)"/><line x1="25" y1="190" x2="25" y2="162" className="axis" markerEnd="url(#arrow)"/><text x="57" y="195" className="svg-label">{rotated?'x′':'x'}</text><text x="18" y="157" className="svg-label">{rotated?'y′':'y'}</text>{rotated&&<><path d="M100 192 A30 30 0 0 1 137 185" className="angle"/><text x="125" y="205" className="svg-label">θ = {fmt(angle,p)}°</text></>}<text x="82" y="25" className="svg-value">σx {fmt(sx,p)} MPa</text><text x="82" y="185" className="svg-value">τ {fmt(t,p)} MPa</text></svg></div>
+}
+
+export function MohrCircle({input,result,p=2,strain=false}:{input:StressInput;result:StressResult;p?:number;strain?:boolean}) {
+  const vals=[input.sx,input.sy,result.s1,result.s2,result.avg+result.radius,result.avg-result.radius,result.sn]
+  const max=Math.max(1,...vals.map(Math.abs),Math.abs(input.txy),Math.abs(result.tnt))*1.25
+  const C=190, scale=145/max, X=(v:number)=>C+v*scale, Y=(v:number)=>C-v*scale
+  const xPoint=[input.sx,input.txy], yPoint=[input.sy,-input.txy], transformed=[result.sn,result.tnt]
+  const arcA=Math.atan2(input.txy,input.sx-result.avg), arcB=arcA-2*input.theta*Math.PI/180
+  const arcR=Math.min(35,result.radius*scale*.55), ap=(a:number)=>`${X(result.avg)+arcR*Math.cos(a)} ${Y(-arcR*Math.sin(a))}`
+  const arc=`M ${ap(arcA)} A ${arcR} ${arcR} 0 ${Math.abs(2*input.theta)>180?1:0} 1 ${ap(arcB)}`
+  const dot=(name:string,v:number[],color:string)=><g className="mohr-point"><circle cx={X(v[0])} cy={Y(v[1])} r="5" fill={color}><title>{name}: (${fmt(v[0],p)}, ${fmt(v[1],p)})</title></circle><text x={X(v[0])+8} y={Y(v[1])-7} className="svg-label">{name}</text></g>
+  return <div className="diagram-card mohr"><div className="diagram-title">{strain?'Strain Mohr circle · ε vs γ/2':'Interactive Mohr’s circle · σ vs τ'}</div><svg viewBox="0 0 380 380" role="img" aria-label="Mohr circle"><Defs/><line x1="25" y1={C} x2="355" y2={C} className="grid axis" markerEnd="url(#arrow)"/><line x1={C} y1="355" x2={C} y2="25" className="grid axis" markerEnd="url(#arrow)"/><text x="342" y={C-8} className="svg-label">{strain?'ε (με)':'σ (MPa)'}</text><text x={C+7} y="37" className="svg-label">{strain?'γ/2':'τ'} ↑</text><circle cx={X(result.avg)} cy={C} r={result.radius*scale} className="mohr-circle"/><line x1={X(result.s2)} y1={C} x2={X(result.s1)} y2={C} className="radius-line"/><circle cx={X(result.avg)} cy={C} r="3" className="centre"><title>C = ${fmt(result.avg,p)}</title></circle><text x={X(result.avg)+7} y={C+16} className="svg-label">C</text>{!result.isotropic&&<><path d={arc} className="angle"/><text x={X(result.avg)+42} y={C-30} className="svg-label">2θ</text></>}{dot('X',xPoint,'#14b8a6')}{dot('Y',yPoint,'#6366f1')}{dot('Pθ',transformed,'#f97316')}{dot('σ₁',[result.s1,0],'#0f766e')}{dot('σ₂',[result.s2,0],'#0f766e')}{dot('+τmax',[result.avg,result.radius],'#ef4444')}{dot('−τmax',[result.avg,-result.radius],'#ef4444')}</svg><div className="legend"><span>Centre: {fmt(result.avg,p)}</span><span>Radius: {fmt(result.radius,p)}</span><span>Equal axes · +τ upward</span></div></div>
+}
+
+export function RosetteDiagram({input,result,p}:{input:RosetteInput;result:RosetteResult;p:number}) {
+  const angles=input.type==='rectangular'?[0,45,90]:[0,60,120], labels=['A','B','C'], readings=[input.a,input.b,input.c]
+  return <div className="diagram-card"><div className="diagram-title">{input.type==='rectangular'?'Rectangular 0°/45°/90°':'Delta 0°/60°/120°'} rosette</div><svg viewBox="0 0 270 235" role="img" aria-label="Strain rosette gauge orientations"><Defs/><circle cx="130" cy="115" r="66" className="rosette-plate"/>{angles.map((a,i)=>{const r=a*Math.PI/180,dx=Math.cos(r)*76,dy=-Math.sin(r)*76;return <g key={a}><line x1={130-dx} y1={115-dy} x2={130+dx} y2={115+dy} className="gauge"/><text x={130+dx*.83} y={115+dy*.83-5} className="svg-value">{labels[i]}: {fmt(readings[i],p)} με</text></g>})}<line x1="130" y1="115" x2={130+80*Math.cos((result.principalDeg??0)*Math.PI/180)} y2={115-80*Math.sin((result.principalDeg??0)*Math.PI/180)} className="principal-line"/><text x="12" y="220" className="svg-label">Principal ε₁: {result.principalDeg===null?'undefined':fmt(result.principalDeg,p)+'°'}</text></svg></div>
+}
